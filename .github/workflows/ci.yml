@@ -1,0 +1,36 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  static-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check local links resolve
+        run: |
+          python3 - <<'EOF'
+          import os, re, sys
+          from html.parser import HTMLParser
+          missing = []
+          for root, _, files in os.walk('.'):
+              if '.git' in root:
+                  continue
+              for f in files:
+                  if not f.endswith('.html'):
+                      continue
+                  p = os.path.join(root, f)
+                  html = open(p, encoding='utf-8', errors='replace').read()
+                  for attr in re.findall(r'(?:src|href)="([^"#]+)"', html):
+                      if attr.startswith(('http://', 'https://', 'mailto:', 'tel:', 'data:')):
+                          continue
+                      target = os.path.normpath(os.path.join(os.path.dirname(p), attr))
+                      if not os.path.exists(target):
+                          missing.append(f'{p}: {attr}')
+          if missing:
+              print('BROKEN LOCAL REFERENCES:')
+              print('\n'.join(missing))
+              sys.exit(1)
+          print('All local references resolve.')
+          EOF
